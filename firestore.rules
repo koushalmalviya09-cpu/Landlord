@@ -1,0 +1,370 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalInt(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // --- Domain Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        isOptionalString(data, 'email', 120) &&
+        data.activeView in ['LANDLORD', 'TENANT'] &&
+        data.dashboardTheme in ['FOREST_BRASS', 'OBSIDIAN_NIGHT', 'SLATE_INDIGO', 'TERRACOTTA_SAND'] &&
+        data.autoRemindersEnabled is bool &&
+        data.reminderDaysBeforeDue is int && data.reminderDaysBeforeDue >= 1 && data.reminderDaysBeforeDue <= 15 &&
+        data.leaseRenewalDaysBefore is int && data.leaseRenewalDaysBefore >= 15 && data.leaseRenewalDaysBefore <= 120 &&
+        data.autoReceiptsEnabled is bool &&
+        data.overdueNotificationsEnabled is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProperty(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 160 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 60 &&
+        data.propertyType in ['APARTMENT', 'TOWNHOME', 'DUPLEX', 'SINGLE_FAMILY', 'COMMERCIAL'] &&
+        data.imageKey in ['meridian', 'harbor', 'parkview', 'hero'] &&
+        data.totalUnits is int && data.totalUnits >= 1 && data.totalUnits <= 500 &&
+        isOptionalInt(data, 'purchaseYear', 1900, 2100) &&
+        isOptionalString(data, 'notes', 400) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUnit(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 128 &&
+        data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 80 &&
+        data.unitNumber is string && data.unitNumber.size() >= 1 && data.unitNumber.size() <= 20 &&
+        data.bedrooms is int && data.bedrooms >= 0 && data.bedrooms <= 20 &&
+        data.bathrooms is number && data.bathrooms >= 0 && data.bathrooms <= 20 &&
+        data.sqft is int && data.sqft >= 0 && data.sqft <= 50000 &&
+        data.monthlyRent is number && data.monthlyRent >= 0 && data.monthlyRent <= 1000000 &&
+        data.depositAmount is number && data.depositAmount >= 0 && data.depositAmount <= 1000000 &&
+        data.status in ['OCCUPIED', 'VACANT', 'MAINTENANCE'] &&
+        isOptionalString(data, 'tenantName', 80) &&
+        isOptionalString(data, 'tenantEmail', 120) &&
+        isOptionalString(data, 'tenantPhone', 30) &&
+        isOptionalString(data, 'leaseStart', 20) &&
+        isOptionalString(data, 'leaseEnd', 20) &&
+        data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 28 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.kind in ['INCOME', 'EXPENSE'] &&
+        data.category in ['RENT', 'DEPOSIT', 'LATE_FEE', 'REPAIRS', 'TAXES', 'INSURANCE', 'UTILITIES', 'HOA', 'MANAGEMENT', 'SUPPLIES', 'OTHER'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000 &&
+        data.status in ['PAID', 'PENDING', 'OVERDUE'] &&
+        data.paymentMethod in ['ONLINE_ACH', 'ONLINE_CARD', 'CHECK', 'CASH', 'WIRE', 'AUTO_PAY'] &&
+        isOptionalString(data, 'propertyId', 128) &&
+        isOptionalString(data, 'propertyName', 80) &&
+        isOptionalString(data, 'unitId', 128) &&
+        isOptionalString(data, 'unitNumber', 20) &&
+        isOptionalString(data, 'tenantName', 80) &&
+        data.receiptNumber is string && data.receiptNumber.size() >= 1 && data.receiptNumber.size() <= 40 &&
+        data.dateIso is string && data.dateIso.size() >= 1 && data.dateIso.size() <= 20 &&
+        isOptionalString(data, 'dueDateIso', 20) &&
+        isOptionalString(data, 'checkNumber', 40) &&
+        data.taxDeductible is bool &&
+        isOptionalString(data, 'notes', 400) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMaintenance(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        isOptionalString(data, 'propertyId', 128) &&
+        data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 80 &&
+        data.unitNumber is string && data.unitNumber.size() >= 1 && data.unitNumber.size() <= 20 &&
+        isOptionalString(data, 'tenantName', 80) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 800 &&
+        data.category in ['PLUMBING', 'ELECTRICAL', 'HVAC', 'APPLIANCE', 'STRUCTURAL', 'PEST', 'OTHER'] &&
+        data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+        data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+        isOptionalString(data, 'vendorName', 80) &&
+        data.estimatedCost is number && data.estimatedCost >= 0 && data.estimatedCost <= 1000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.threadId is string && data.threadId.size() >= 1 && data.threadId.size() <= 128 &&
+        data.threadTitle is string && data.threadTitle.size() >= 1 && data.threadTitle.size() <= 100 &&
+        isOptionalString(data, 'propertyName', 80) &&
+        isOptionalString(data, 'unitNumber', 20) &&
+        data.senderRole in ['LANDLORD', 'TENANT', 'SYSTEM'] &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+        data.messageType in ['CHAT', 'PAYMENT_REMINDER', 'LEASE_RENEWAL', 'RECEIPT', 'OVERDUE_ALERT'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAutomation(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.triggerType in ['PAYMENT_REMINDER', 'OVERDUE_FOLLOWUP', 'LEASE_RENEWAL', 'RECEIPT_AUTO'] &&
+        data.daysOffset is int && data.daysOffset >= -30 && data.daysOffset <= 120 &&
+        data.templateBody is string && data.templateBody.size() >= 1 && data.templateBody.size() <= 600 &&
+        data.enabled is bool &&
+        data.sentCount is int && data.sentCount >= 0 && data.sentCount <= 1000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow list: if isOwner(userId);
+      allow get, delete: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'activeView', 'dashboardTheme',
+          'autoRemindersEnabled', 'reminderDaysBeforeDue', 'leaseRenewalDaysBefore',
+          'autoReceiptsEnabled', 'overdueNotificationsEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'email', 'activeView', 'dashboardTheme',
+          'autoRemindersEnabled', 'reminderDaysBeforeDue', 'leaseRenewalDaysBefore',
+          'autoReceiptsEnabled', 'overdueNotificationsEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'activeView', 'dashboardTheme',
+          'autoRemindersEnabled', 'reminderDaysBeforeDue', 'leaseRenewalDaysBefore',
+          'autoReceiptsEnabled', 'overdueNotificationsEnabled', 'updatedAt'
+        ]);
+
+      match /properties/{propertyId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(propertyId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(propertyId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'userId', 'name', 'address', 'city', 'propertyType', 'imageKey',
+            'totalUnits', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'name', 'address', 'city', 'propertyType', 'imageKey',
+            'totalUnits', 'purchaseYear', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidProperty(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(propertyId) &&
+          isValidProperty(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'address', 'city', 'propertyType', 'imageKey',
+            'totalUnits', 'purchaseYear', 'notes', 'updatedAt'
+          ]);
+      }
+
+      match /units/{unitId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(unitId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(unitId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'userId', 'propertyId', 'propertyName', 'unitNumber', 'bedrooms',
+            'bathrooms', 'sqft', 'monthlyRent', 'depositAmount', 'status',
+            'dueDay', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'propertyId', 'propertyName', 'unitNumber', 'bedrooms',
+            'bathrooms', 'sqft', 'monthlyRent', 'depositAmount', 'status',
+            'tenantName', 'tenantEmail', 'tenantPhone', 'leaseStart', 'leaseEnd',
+            'dueDay', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidUnit(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(unitId) &&
+          isValidUnit(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'propertyId', 'propertyName', 'unitNumber', 'bedrooms', 'bathrooms',
+            'sqft', 'monthlyRent', 'depositAmount', 'status',
+            'tenantName', 'tenantEmail', 'tenantPhone', 'leaseStart', 'leaseEnd',
+            'dueDay', 'updatedAt'
+          ]);
+      }
+
+      match /transactions/{transactionId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(transactionId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(transactionId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'userId', 'kind', 'category', 'title', 'amount', 'status',
+            'paymentMethod', 'receiptNumber', 'dateIso', 'taxDeductible',
+            'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'kind', 'category', 'title', 'amount', 'status',
+            'paymentMethod', 'propertyId', 'propertyName', 'unitId', 'unitNumber',
+            'tenantName', 'receiptNumber', 'dateIso', 'dueDateIso', 'checkNumber',
+            'taxDeductible', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidTransaction(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(transactionId) &&
+          isValidTransaction(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'kind', 'category', 'title', 'amount', 'status', 'paymentMethod',
+            'propertyId', 'propertyName', 'unitId', 'unitNumber', 'tenantName',
+            'receiptNumber', 'dateIso', 'dueDateIso', 'checkNumber',
+            'taxDeductible', 'notes', 'updatedAt'
+          ]);
+      }
+
+      match /maintenance/{requestId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(requestId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(requestId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'userId', 'propertyName', 'unitNumber', 'title', 'description',
+            'category', 'priority', 'status', 'estimatedCost', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'propertyId', 'propertyName', 'unitNumber', 'tenantName',
+            'title', 'description', 'category', 'priority', 'status',
+            'vendorName', 'estimatedCost', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidMaintenance(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(requestId) &&
+          isValidMaintenance(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'propertyId', 'propertyName', 'unitNumber', 'tenantName', 'title',
+            'description', 'category', 'priority', 'status', 'vendorName',
+            'estimatedCost', 'updatedAt'
+          ]);
+      }
+
+      match /messages/{messageId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(messageId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(messageId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'userId', 'threadId', 'threadTitle', 'senderRole', 'senderName',
+            'body', 'messageType', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'threadId', 'threadTitle', 'propertyName', 'unitNumber',
+            'senderRole', 'senderName', 'body', 'messageType', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidMessage(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(messageId) &&
+          isValidMessage(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'body', 'updatedAt'
+          ]);
+      }
+
+      match /automations/{ruleId} {
+        allow list: if isOwner(userId);
+        allow get, delete: if isOwner(userId) && isValidId(ruleId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(ruleId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'userId', 'title', 'triggerType', 'daysOffset', 'templateBody',
+            'enabled', 'sentCount', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'triggerType', 'daysOffset', 'templateBody',
+            'enabled', 'sentCount', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidAutomation(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(ruleId) &&
+          isValidAutomation(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'triggerType', 'daysOffset', 'templateBody',
+            'enabled', 'sentCount', 'updatedAt'
+          ]);
+      }
+    }
+  }
+}

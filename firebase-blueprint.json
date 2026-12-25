@@ -1,0 +1,185 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user settings, role view preference, customizable dashboard theme, and notification preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Display name shown in dashboard header and messages." },
+        "email": { "type": "string", "description": "Optional email address of the user." },
+        "activeView": { "type": "string", "enum": ["LANDLORD", "TENANT"], "description": "Active navigation portal mode." },
+        "dashboardTheme": { "type": "string", "enum": ["FOREST_BRASS", "OBSIDIAN_NIGHT", "SLATE_INDIGO", "TERRACOTTA_SAND"], "description": "Customized dashboard color palette." },
+        "autoRemindersEnabled": { "type": "boolean" },
+        "reminderDaysBeforeDue": { "type": "integer" },
+        "leaseRenewalDaysBefore": { "type": "integer" },
+        "autoReceiptsEnabled": { "type": "boolean" },
+        "overdueNotificationsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "activeView", "dashboardTheme", "autoRemindersEnabled", "reminderDaysBeforeDue", "leaseRenewalDaysBefore", "autoReceiptsEnabled", "overdueNotificationsEnabled", "createdAt", "updatedAt"]
+    },
+    "Property": {
+      "title": "Property",
+      "description": "Rental property building or residence managed by the landlord.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "city": { "type": "string" },
+        "propertyType": { "type": "string", "enum": ["APARTMENT", "TOWNHOME", "DUPLEX", "SINGLE_FAMILY", "COMMERCIAL"] },
+        "imageKey": { "type": "string", "enum": ["meridian", "harbor", "parkview", "hero"] },
+        "totalUnits": { "type": "integer" },
+        "purchaseYear": { "type": "integer" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "address", "city", "propertyType", "imageKey", "totalUnits", "createdAt", "updatedAt"]
+    },
+    "Unit": {
+      "title": "Unit",
+      "description": "Individual rentable unit listing with optional active tenant and lease terms.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "propertyName": { "type": "string" },
+        "unitNumber": { "type": "string" },
+        "bedrooms": { "type": "integer" },
+        "bathrooms": { "type": "number" },
+        "sqft": { "type": "integer" },
+        "monthlyRent": { "type": "number" },
+        "depositAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["OCCUPIED", "VACANT", "MAINTENANCE"] },
+        "tenantName": { "type": "string" },
+        "tenantEmail": { "type": "string" },
+        "tenantPhone": { "type": "string" },
+        "leaseStart": { "type": "string" },
+        "leaseEnd": { "type": "string" },
+        "dueDay": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "propertyId", "propertyName", "unitNumber", "bedrooms", "bathrooms", "sqft", "monthlyRent", "depositAmount", "status", "dueDay", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Financial ledger record covering rent payments, deposits, and tax-deductible property expenses.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "kind": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
+        "category": { "type": "string", "enum": ["RENT", "DEPOSIT", "LATE_FEE", "REPAIRS", "TAXES", "INSURANCE", "UTILITIES", "HOA", "MANAGEMENT", "SUPPLIES", "OTHER"] },
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PAID", "PENDING", "OVERDUE"] },
+        "paymentMethod": { "type": "string", "enum": ["ONLINE_ACH", "ONLINE_CARD", "CHECK", "CASH", "WIRE", "AUTO_PAY"] },
+        "propertyId": { "type": "string" },
+        "propertyName": { "type": "string" },
+        "unitId": { "type": "string" },
+        "unitNumber": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "dateIso": { "type": "string" },
+        "dueDateIso": { "type": "string" },
+        "checkNumber": { "type": "string" },
+        "taxDeductible": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "kind", "category", "title", "amount", "status", "paymentMethod", "receiptNumber", "dateIso", "taxDeductible", "createdAt", "updatedAt"]
+    },
+    "MaintenanceRequest": {
+      "title": "MaintenanceRequest",
+      "description": "Repair and maintenance ticket tracking for rental units.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "propertyId": { "type": "string" },
+        "propertyName": { "type": "string" },
+        "unitNumber": { "type": "string" },
+        "tenantName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["PLUMBING", "ELECTRICAL", "HVAC", "APPLIANCE", "STRUCTURAL", "PEST", "OTHER"] },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "vendorName": { "type": "string" },
+        "estimatedCost": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "propertyName", "unitNumber", "title", "description", "category", "priority", "status", "estimatedCost", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Direct landlord-tenant chat messages and automated lease renewal or payment reminder notifications.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "threadId": { "type": "string" },
+        "threadTitle": { "type": "string" },
+        "propertyName": { "type": "string" },
+        "unitNumber": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["LANDLORD", "TENANT", "SYSTEM"] },
+        "senderName": { "type": "string" },
+        "body": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["CHAT", "PAYMENT_REMINDER", "LEASE_RENEWAL", "RECEIPT", "OVERDUE_ALERT"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "threadId", "threadTitle", "senderRole", "senderName", "body", "messageType", "createdAt", "updatedAt"]
+    },
+    "AutomationRule": {
+      "title": "AutomationRule",
+      "description": "Automated message templates for rent reminders, overdue alerts, receipts, and lease renewals.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "triggerType": { "type": "string", "enum": ["PAYMENT_REMINDER", "OVERDUE_FOLLOWUP", "LEASE_RENEWAL", "RECEIPT_AUTO"] },
+        "daysOffset": { "type": "integer" },
+        "templateBody": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "sentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "triggerType", "daysOffset", "templateBody", "enabled", "sentCount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user settings, active portal view, and dashboard theme customization."
+    },
+    "/users/{userId}/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/Property" },
+      "description": "Rental properties owned by the user."
+    },
+    "/users/{userId}/units/{unitId}": {
+      "schema": { "$ref": "#/entities/Unit" },
+      "description": "Individual unit listings and active lease/tenant records."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Rent income, payments, receipts, and tax-deductible property expenses."
+    },
+    "/users/{userId}/maintenance/{requestId}": {
+      "schema": { "$ref": "#/entities/MaintenanceRequest" },
+      "description": "Maintenance and repair requests across units."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Integrated chat messages and automated tenant notifications."
+    },
+    "/users/{userId}/automations/{ruleId}": {
+      "schema": { "$ref": "#/entities/AutomationRule" },
+      "description": "Automated messaging templates and schedules."
+    }
+  }
+}

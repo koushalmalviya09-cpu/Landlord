@@ -1,0 +1,6 @@
+{
+  "name": "Keystone",
+  "description": "Landlord and tenant app for rental properties, payments, maintenance, messaging, and financial reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
